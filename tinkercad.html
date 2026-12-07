@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>MiniCAD 3D & Circuits - Online İş Birlikli Tasarım ve Devre Simülatörü</title>
+    <script src="https://cloudflare.com"></script>
+    <script src="https://jsdelivr.net"></script>
+    <script src="https://unpkg.com"></script>
+    <style>
+        * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; }
+        body { display: flex; flex-direction: column; height: 100vh; overflow: hidden; background: #e2e8f0; user-select: none; }
+
+        /* Üst Menü */
+        header {
+            height: 58px; background: #0f172a; color: white; display: flex;
+            align-items: center; justify-content: space-between; padding: 0 16px;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.25); z-index: 20;
+        }
+        .brand { display: flex; align-items: center; gap: 14px; }
+        .logo { font-size: 19px; font-weight: bold; color: #38bdf8; }
+        
+        /* Mod Değiştirici Sekmeler */
+        .mode-tabs { display: flex; background: #1e293b; padding: 4px; border-radius: 8px; gap: 4px; }
+        .tab-btn {
+            padding: 6px 14px; border: none; border-radius: 6px; cursor: pointer;
+            font-weight: 600; font-size: 13px; color: #94a3b8; background: transparent; transition: 0.2s;
+        }
+        .tab-btn.active { background: #0284c7; color: white; }
+        .tab-btn.active.circuit-tab { background: #16a34a; color: white; }
+
+        /* Online İş Birliği */
+        .collab-bar { display: flex; align-items: center; gap: 6px; background: #1e293b; padding: 5px 10px; border-radius: 8px; }
+        .collab-bar input { padding: 5px 8px; border-radius: 4px; border: none; width: 125px; font-size: 12px; }
+        #status-badge { font-size: 11px; padding: 3px 8px; border-radius: 10px; background: #475569; color: #e2e8f0; }
+        .online { background: #16a34a !important; color: white !important; }
+
+        /* Genel Butonlar */
+        button { padding: 6px 11px; border: none; border-radius: 5px; cursor: pointer; font-weight: 600; font-size: 12px; transition: 0.2s; }
+        .btn-primary { background: #0284c7; color: white; }
+        .btn-primary:hover { background: #0369a1; }
+        .btn-success { background: #16a34a; color: white; }
+        .btn-success:hover { background: #15803d; }
+        .btn-danger { background: #dc2626; color: white; }
+        .btn-danger:hover { background: #b91c1c; }
+        .btn-sim { background: #eab308; color: #0f172a; font-size: 13px; padding: 7px 14px; }
+        .btn-sim.running { background: #ef4444; color: white; animation: pulse 1.5s infinite; }
+
+        @keyframes pulse { 0% { opacity: 1; } 50% { opacity: 0.85; } 100% { opacity: 1; } }
+
+        /* Ana Çalışma Alanı */
+        .workspace { display: flex; flex: 1; position: relative; overflow: hidden; }
+        .view-area { flex: 1; position: relative; display: none; }
+        .view-area.active { display: block; }
+
+        /* Sağ Bileşen Paneli */
+        .sidebar {
+            width: 260px; background: #f8fafc; border-left: 1px solid #cbd5e1;
+            padding: 12px; display: flex; flex-direction: column; gap: 10px; overflow-y: auto; z-index: 10;
+        }
+        .sidebar h3 { font-size: 13px; color: #334155; border-bottom: 2px solid #e2e8f0; padding-bottom: 5px; text-transform: uppercase; letter-spacing: 0.5px; }
+        .comp-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+        .comp-card {
+            background: white; border: 1px solid #cbd5e1; border-radius: 8px; padding: 10px 6px;
+            display: flex; flex-direction: column; align-items: center; gap: 5px; text-align: center;
+            cursor: pointer; transition: 0.15s; box-shadow: 0 1px 2px rgba(0,0,0,0.04);
+        }
+        .comp-card:hover { border-color: #16a34a; background: #f0fdf4; transform: translateY(-2px); }
+        .comp-icon { font-size: 24px; }
+        .comp-name { font-size: 11px; font-weight: 600; color: #1e293b; }
+
+        /* Sol Özellik Paneli (Inspector) */
+        .inspector {
+            position: absolute; top: 14px; left: 14px; width: 250px; background: rgba(255,255,255,0.96);
+            border-radius: 10px; padding: 14px; box-shadow: 0 4px 16px rgba(0,0,0,0.15);
+            border: 1px solid #cbd5e1; display: none; z-index: 15;
+        }
+        .inspector h4 { margin-bottom: 10px; color: #0f172a; font-size: 14px; display: flex; justify-content: space-between; align-items: center; }
+        .prop-group { margin-bottom: 10px; }
+        .prop-group label { display: block; font-size: 11px; color: #475569; margin-bottom: 4px; font-weight: 600; }
+        .prop-group input, .prop-group select { width: 100%; padding: 5px; border: 1px solid #cbd5e1; border-radius: 4px; font-size: 12px; }
+        .xyz-row { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 4px; }
+
+        /* Devre Kanvası */
+        #circuit-canvas { width: 100%; height: 100%; background-color: #f1f5f9; background-image: radial-gradient(#cbd5e1 1.5px, transparent 1.5px); background-size: 20px 20px; cursor: grab; }
+        #circuit-canvas:active { cursor: grabbing; }
+
+        /* Devre Üst Araç Çubuğu */
+        .circuit-toolbar {
+            position: absolute; top: 14px; right: 14px; background: white; padding: 8px 12px;
+            border-radius: 8px; box-shadow: 0 2px 10px rgba(0,0,0,0.1); display: flex; align-items: center; gap: 10px; z-index: 12;
+        }
+        .wire-colors { display: flex; gap: 5px; align-items: center; }
+        .w-color { width: 18px; height: 18px; border-radius: 50%; cursor: pointer; border: 2px solid transparent; }
+        .w-color.active { border-color: #0f172a; transform: scale(1.2); }
+
+        .help-banner {
+            position: absolute; bottom: 12px; left: 14px; background: rgba(15, 23, 42, 0.85);
+            color: white; padding: 6px 12px; border-radius: 6px; font-size: 12px; pointer-events: none; z-index: 12;
+        }
+    </style>
+</head>
+<body>
+
+<header>
+    <div class="brand">
+        <div class="logo">🧊 MiniCAD</div>
+        <div class="mode-tabs">
+            <button class="tab-btn active circuit-tab" id="tab-circuits" onclick="switchMode('circuits')">⚡ Devreler (Circuits)</button>
+            <button class="tab-btn" id="tab-3d" onclick="switchMode('3d')">📦 3B Tasarım</button>
+        </div>
+    </div>
+
+    <div class="collab-bar">
+        <span id="status-badge">Çevrimdışı</span>
+        <button class="btn-success" onclick="createRoom()">Oda Kur</button>
+        <input type="text" id="room-id-input" placeholder="Oda Kodu...">
+        <button class="btn-primary" onclick="joinRoom()">Katıl</button>
+    </div>
+
+    <div style="display:flex; gap:8px; align-items:center;">
+        <button class="btn-sim" id="sim-btn" onclick="toggleSimulation()">▶ Simülasyonu Başlat</button>
+        <button class="btn-danger" onclick="clearCurrentWorkspace()">Temizle</button>
+    </div>
+</header>
+
+<div class="workspace">
+    <!-- ==================== 1. DEVRE SİMÜLATÖRÜ ALANI ==================== -->
+    <div class="view-area active" id="view-circuits">
+        <div class="circuit-toolbar">
+            <span style="font-size:12px; font-weight:600; color:#334155;">Kablo Rengi:</span>
+            <div class="wire-colors">
+                <div class="w-color active" style="background:#ef4444;" onclick="setWireColor('#ef4444', this)" title="Kırmızı (+)"></div>
+                <div class="w-color" style="background:#1e293b;" onclick="setWireColor('#1e293b', this)" title="Siyah (- / GND)"></div>
+                <div class="w-color" style="background:#22c55e;" onclick="setWireColor('#22c55e', this)" title="Yeşil"></div>
+                <div class="w-color" style="background:#3b82f6;" onclick="setWireColor('#3b82f6', this)" title="Mavi"></div>
+                <div class="w-color" style="background:#eab308;" onclick="setWireColor('#eab308', this)" title="Sarı"></div>
+            </div>
+            <button class="btn-primary" style="font-size:11px;" onclick="loadStarterCircuit()">Örnek Devre Yükle</button>
+        </div>
+
+        <!-- Devre Elemanı Ayar Paneli -->
+        <div class="inspector" id="circuit-inspector">
+            <h4>
+                <span id="c-ins-title">Bileşen Ayarı</span>
+                <button class="btn-danger" style="padding:2px 7px; font-size:11px;" onclick="deleteSelectedComp()">Sil</button>
+            </h4>
+            <div id="c-ins-body"></div>
+        </div>
+
+        <canvas id="circuit-canvas"></canvas>
+        <div class="help-banner" id="circuit-help">
+            Bileşenleri sürükleyin • Pinlere (yuvarlak uçlara) tıklayarak kablo çekin • Simülasyonda Buton/Anahtara tıklayın
+        </div>
+    </div>
+
+    <!-- ==================== 2. 3B TASARIM ALANI ==================== -->
+    <div class="view-area" id="view-3d">
+        <div class="inspector" id="inspector-3d">
+            <h4>
+                <span>3B Nesne Ayarları</span>
+                <button class="btn-danger" style="padding:2px 7px; font-size:11px;" onclick="deleteSelected3D()">Sil</button>
+            </h4>
+            <div class="prop-group"><label>Renk</label><input type="color" id="obj-color" onchange="update3DFromUI()"></div>
+            <div class="prop-group">
+                <label>Konum (X, Y, Z)</label>
+                <div class="xyz-row">
+                    <input type="number" id="pos-x" step="0.5" onchange="update3DFromUI()">
+                    <input type="number" id="pos-y" step="0.5" onchange="update3DFromUI()">
+                    <input type="number" id="pos-z" step="0.5" onchange="update3DFromUI()">
+                </div>
+            </div>
+            <div class="prop-group">
+                <label>Boyut (X, Y, Z)</label>
